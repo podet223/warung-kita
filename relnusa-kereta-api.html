@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RelNusa: Tiket Kereta Api</title>
+<meta name="claude:search" content="Simulasi website pemesanan tiket kereta api berbahasa Indonesia. Cari jadwal, pilih kursi, bayar (simulasi), simpan e-tiket, lacak posisi kereta, dan baca bantuan. Bergaya papan keberangkatan stasiun.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#10233b;--mute:#5a6b80;--line:#ccd6e2;--rail:#123a66;--sig:#ffb000;--ok:#11845b;--bad:#c23b31;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c1726;--card:#14243a;--ink:#e8eef7;--mute:#9db0c8;--line:#2b4060;--rail:#8fbcf0;--ok:#4fd1a0;--bad:#ff8a7f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0c1726;--card:#14243a;--ink:#e8eef7;--mute:#9db0c8;--line:#2b4060;--rail:#8fbcf0;--ok:#4fd1a0;--bad:#ff8a7f;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,sans-serif}
+main,header{max-width:1000px;margin:auto;padding:16px}
+h1,h2,h3{font-family:'Barlow Condensed',sans-serif;line-height:1.1;margin:0 0 12px}h1{font-size:2.6rem}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}header b{font:700 1.8rem 'Barlow Condensed';margin-right:auto;color:var(--rail)}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 12px;max-width:100%}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.4;cursor:default}
+button.p,[aria-current=page]{background:var(--sig);border-color:var(--sig);color:#10233b}
+:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+label{display:grid;gap:4px;font-size:.9rem;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.board{background:#0a1a2e;color:#ffcf5c;border-radius:10px;padding:14px;font:600 1.15rem 'Barlow Condensed';margin-bottom:14px;overflow-x:auto}
+.board div{display:grid;grid-template-columns:60px 1fr 70px;gap:8px;padding:5px 0;border-bottom:1px solid #ffffff1f;min-width:290px}
+.time{font:700 1.7rem 'Barlow Condensed'}.m{color:var(--mute)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.seats{display:grid;grid-template-columns:repeat(2,44px) 20px repeat(2,44px);gap:6px;justify-content:center}.seats button{padding:8px 0}
+.seats .on{background:var(--sig);color:#10233b}
+.tix{border-left:8px solid var(--sig)}
+.stop{border-left:4px solid var(--line);padding:0 0 18px 14px}.stop.done{border-color:var(--ok)}
+details{padding:8px 0;border-bottom:1px solid var(--line)}
+@media print{header,button{display:none}}
+</style></head><body>
+<header><b>RelNusa</b><nav class="row" id="nav"></nav><button id="theme" aria-label="Ganti tema">◐</button></header>
+<main id="app"></main>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const ST={Gambir:0,Bandung:150,'Semarang Tawang':440,Yogyakarta:515,'Surabaya Gubeng':800,Malang:890};
+const KA=[['Cakrawala','05:30','Eksekutif',1],['Bima Sakti','08:00','Ekonomi',.55],['Samudra','11:15','Bisnis',.75],['Garuda Malam','16:45','Eksekutif',1.1],['Lintas Nusa','19:30','Ekonomi',.6],['Bintang Timur','22:10','Luxury',1.9]];
+const PROMO={HEMAT10:.1,LIBURAN20:.2};
+const rp=n=>'Rp'+Math.round(n).toLocaleString('id-ID');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3);
+const clock=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(Math.round(m%60)%60).padStart(2,'0');
+const nowM=()=>new Date().getHours()*60+new Date().getMinutes();
+let tix=[];try{tix=JSON.parse(localStorage.getItem('tix'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('tix',JSON.stringify(tix))}catch(e){}};
+let q={a:'Surabaya Gubeng',b:'Yogyakarta',d:iso(new Date()),n:1,sort:'jam',kelas:''},pick=null;
+const dur=()=>Math.round(Math.abs(ST[q.a]-ST[q.b])/80*60);
+const price=k=>Math.round((50000+Math.abs(ST[q.a]-ST[q.b])*550)*k[3]/5000)*5000;
+const opts=(l,v)=>l.map(x=>`<option ${x==v?'selected':''}>${x}</option>`).join('');
+function cari(){
+ app.innerHTML=`<h1>Mau naik kereta ke mana?</h1><div class="box"><div class="grid">
+ <label>Dari<select id="a">${opts(Object.keys(ST),q.a)}</select></label>
+ <label>Ke<select id="b">${opts(Object.keys(ST),q.b)}</select></label>
+ <label>Tanggal<input type="date" id="d" min="${iso(new Date())}" value="${q.d}"></label>
+ <label>Penumpang<select id="n">${opts([1,2,3,4],q.n)}</select></label></div>
+ <p class="row"><button id="swap">⇄ Tukar stasiun</button><button class="p" id="go">Cari tiket</button></p><div id="err" class="bad" role="alert"></div></div>
+ <div class="box">Kode promo: <b>HEMAT10</b> (diskon 10%) dan <b>LIBURAN20</b> (diskon 20%).</div>
+ <div id="res"><div class="board"><h3>Keberangkatan contoh dari Surabaya Gubeng</h3>${KA.map(k=>`<div><span>${k[1]}</span><span>${k[0]}</span><span>Jalur ${KA.indexOf(k)%4+1}</span></div>`).join('')}</div></div>`;
+ const read=()=>{for(const i of ['a','b','d','n'])q[i]=$('#'+i).value};
+ $('#swap').onclick=()=>{read();[q.a,q.b]=[q.b,q.a];cari()};
+ $('#go').onclick=()=>{read();const e=q.a==q.b?'Pilih stasiun tujuan yang berbeda dari stasiun asal.':!q.d||q.d<iso(new Date())?'Pilih tanggal hari ini atau sesudahnya.':'';$('#err').textContent=e;if(!e)hasil()};
+}
+function hasil(){
+ let l=KA.filter(k=>(!q.kelas||k[2]==q.kelas)&&(q.d>iso(new Date())||mins(k[1])>nowM()));
+ if(q.sort=='harga')l.sort((x,y)=>price(x)-price(y));
+ $('#res').innerHTML=`<div class="row"><h2>${q.a} ke ${q.b}</h2><span><select id="kelas" aria-label="Kelas"><option value="">Semua kelas</option>${opts(['Ekonomi','Bisnis','Eksekutif','Luxury'],q.kelas)}</select> <select id="sort" aria-label="Urutkan"><option value="jam">Paling pagi</option><option value="harga" ${q.sort=='harga'?'selected':''}>Termurah</option></select></span></div>`+
+ (l.map(k=>`<div class="box row"><div><h3>${k[0]}</h3><span class="m">${k[2]}</span></div><div><span class="time">${k[1]} – ${clock(mins(k[1])+dur())}</span><br><span class="m">${Math.floor(dur()/60)} j ${dur()%60} m${mins(k[1])+dur()>=1440?', tiba hari berikutnya':''}</span></div><div><b>${rp(price(k))}</b>/orang<br><button class="p" data-k="${KA.indexOf(k)}">Pilih kursi</button></div></div>`).join('')||'<div class="box">Tidak ada kereta yang cocok. Ganti kelas atau pilih tanggal lain.</div>');
+ $('#kelas').onchange=e=>{q.kelas=e.target.value;hasil()};$('#sort').onchange=e=>{q.sort=e.target.value;hasil()};
+ document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{pick={k:KA[b.dataset.k],s:[],q:{...q}};kursi()});
+}
+function kursi(){
+ const k=pick.k,used=tix.filter(t=>t.ka==k[0]&&t.d==q.d).flatMap(t=>t.s);
+ let h='';for(let r=1;r<=10;r++)for(const c of 'ABCD'){const id=r+c,x=used.includes(id)||(r*7+c.charCodeAt()+KA.indexOf(k))%5==0;if(c=='C')h+='<span></span>';h+=`<button data-s="${id}" ${x?'disabled':''}>${id}</button>`}
+ app.innerHTML=`<button id="back">Kembali</button><h2>${k[0]}: pilih ${q.n} kursi</h2><div class="box"><p class="m" style="text-align:center">Gerbong 1. Kursi pudar sudah terisi.</p><div class="seats">${h}</div></div>
+ <div class="box"><h3>Data penumpang</h3><div class="grid">${Array.from({length:+q.n},(_,i)=>`<label>Nama penumpang ${i+1}<input class="nm" maxlength="40"></label>`).join('')}
+ <label>Kode promo<input id="promo"></label><label>Metode bayar (simulasi)<select id="pay">${opts(['QRIS','Transfer bank','Dompet digital'])}</select></label>
+ <label>Bagasi tambahan<select id="bag"><option value="0">Tidak ada</option><option value="25000">10 kg, ${rp(25000)}</option></select></label></div>
+ <p id="tot" class="time"></p><p id="err" class="bad" role="alert"></p><button class="p" id="buy">Bayar (simulasi)</button></div>`;
+ const total=()=>{const disc=PROMO[$('#promo').value.trim().toUpperCase()]||0;return price(k)*q.n*(1-disc)+ +$('#bag').value};
+ const upd=()=>$('#tot').textContent='Total '+rp(total());upd();
+ $('#promo').oninput=$('#bag').onchange=upd;$('#back').onclick=()=>{cari();hasil()};
+ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{const s=b.dataset.s,i=pick.s.indexOf(s);if(i>=0)pick.s.splice(i,1);else if(pick.s.length<q.n)pick.s.push(s);b.classList.toggle('on',pick.s.includes(s))});
+ $('#buy').onclick=()=>{const names=[...document.querySelectorAll('.nm')].map(i=>i.value.trim()),code=$('#promo').value.trim().toUpperCase();
+  const e=pick.s.length!=q.n?`Pilih ${q.n} kursi dulu.`:names.some(n=>!n)?'Isi semua nama penumpang.':code&&!PROMO[code]?'Kode promo tidak dikenal. Kosongkan atau perbaiki.':'';
+  if(e){$('#err').textContent=e;return}
+  tix.unshift({id:'RN'+Date.now().toString(36).toUpperCase().slice(-6),ka:k[0],kelas:k[2],jam:k[1],a:q.a,b:q.b,d:q.d,s:pick.s,names,total:total()});save();location.hash='tiket';};
+}
+function tiket(){
+ app.innerHTML='<h1>Tiket saya</h1>'+(tix.map((t,i)=>`<div class="box tix"><div class="row"><h2>${t.a} ke ${t.b}</h2><span class="time">${t.id}</span></div><p>${t.ka} (${t.kelas}), ${new Date(t.d+'T00:00').toLocaleDateString('id-ID',{dateStyle:'full'})}, pukul ${t.jam}</p><p>${t.names.map((n,j)=>esc(n)+', kursi '+t.s[j]).join('<br>')}</p><div class="row"><b>${rp(t.total)}</b><button data-x="${i}">Batalkan tiket</button></div></div>`).join('')||'<div class="box">Belum ada tiket. <a href="#cari">Cari tiket pertamamu</a>.</div>');
+ document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{if(b.dataset.ok){tix.splice(b.dataset.x,1);save();tiket()}else{b.dataset.ok=1;b.textContent='Ketuk lagi untuk membatalkan';b.className='bad'}});
+}
+function lacak(){
+ app.innerHTML=`<h1>Lacak kereta</h1><div class="box"><label>Kereta (Gambir ke Surabaya Gubeng)<select id="t">${KA.map((k,i)=>`<option value="${i}">${k[0]}, ${k[1]}</option>`).join('')}</select></label></div><div class="box" id="jalur"></div>`;
+ const draw=()=>{const k=KA[$('#t').value],stops=['Gambir','Semarang Tawang','Surabaya Gubeng'],el=(nowM()-mins(k[1])+1440)%1440;
+  $('#jalur').innerHTML=`<p><b>${el<600?'Sedang dalam perjalanan':'Belum berangkat atau sudah tiba'}</b> (posisi simulasi)</p>`+stops.map(s=>{const m=ST[s]/80*60,d=el<600&&el>=m;return`<div class="stop ${d?'done':''}"><b>${s}</b><br><span class="${d?'ok':'m'}">${clock(mins(k[1])+m)}${d?', sudah dilewati':''}</span></div>`}).join('')};
+ $('#t').onchange=draw;draw();
+}
+function bantuan(){
+ const f=[['Apakah tiket ini asli?','Tidak. RelNusa adalah simulasi: tidak ada pembayaran atau perjalanan sungguhan.'],['Bagaimana membatalkan tiket?','Buka Tiket saya, tekan Batalkan tiket, lalu tekan sekali lagi.'],['Di mana tiket disimpan?','Di browser perangkat ini saja.'],['Berapa bagasi gratis?','Di simulasi ini 20 kg per penumpang.']];
+ app.innerHTML='<h1>Bantuan</h1><div class="box">'+f.map(x=>`<details><summary>${x[0]}</summary><p>${x[1]}</p></details>`).join('')+'</div><div class="box"><h3>Fasilitas stasiun</h3><p>Musala, toilet, ruang tunggu, pengisian daya, loket bantuan, dan akses kursi roda.</p></div>';
+}
+const V={cari:['Cari tiket',cari],tiket:['Tiket saya',tiket],lacak:['Lacak kereta',lacak],bantuan:['Bantuan',bantuan]};
+function route(){const v=V[location.hash.slice(1)]?location.hash.slice(1):'cari';$('#nav').innerHTML=Object.keys(V).map(k=>`<button data-v="${k}" ${k==v?'aria-current="page"':''}>${V[k][0]}</button>`).join('');$('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(location.hash=='#'+b.dataset.v)route();else location.hash=b.dataset.v});V[v][1]()}
+$('#theme').onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme=='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+onhashchange=route;route();
+</script></body></html>
