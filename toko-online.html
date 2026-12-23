@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Warung Kita</title>
+<meta name="claude:search" content="Toko online sederhana berbahasa Indonesia. Pengguna memilih barang, membayar (simulasi), mendapat nota, dan mengelola stok yang berkurang otomatis. Mirip aplikasi kasir warung.">
+<style>
+:root{color-scheme:light;--bg:#f3f7f4;--card:#fff;--tx:#14271f;--mut:#566b61;--ln:#cbd9d1;--ac:#0b7a4b;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1c16;--card:#172820;--tx:#e6f2eb;--mut:#9db5a8;--ln:#2d473a;--ac:#4cce93;--on:#06231a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1c16;--card:#172820;--tx:#e6f2eb;--mut:#9db5a8;--ln:#2d473a;--ac:#4cce93;--on:#06231a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:16px}h1{margin:0 0 8px;color:var(--ac)}h2{font-size:1.15rem}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+button,input,select{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button.p,nav button.on{background:var(--ac);color:var(--on);border-color:var(--ac)}button:disabled{opacity:.45}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:12px}.box b{display:block}
+small{color:var(--mut);display:block}.row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+input,select{max-width:100%}.st input{width:100px}#nota{font-family:ui-monospace,monospace;max-width:380px}
+@media print{nav,h1,#view>:not(#nota),#nota button{display:none!important}}
+</style></head><body><main>
+<h1>Warung Kita</h1><nav></nav><div id="view"></div></main>
+<script>
+const KEY='warungkita';
+let d={produk:[['Mie instan',3500,40],['Beras 1 kg',15000,25],['Telur 1 kg',29000,15],['Minyak goreng 1 L',19000,20],['Gula 1 kg',18000,18],['Kopi sachet',2000,60],['Teh botol',5000,30],['Sabun mandi',4500,24]].map((p,i)=>({id:i+1,nama:p[0],harga:p[1],stok:p[2]})),nota:[]};
+try{d=JSON.parse(localStorage.getItem(KEY))||d}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}};
+const rp=n=>'Rp'+n.toLocaleString('id-ID');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let tab='Menu',cart={},last=null,metode='Tunai',bayar='',pesan='';
+const $=s=>document.querySelector(s);
+const item=id=>d.produk.find(p=>p.id==id);
+const total=()=>Object.entries(cart).reduce((t,[i,q])=>t+item(i).harga*q,0);
+function render(){
+$('nav').innerHTML=['Menu','Stok','Riwayat'].map(t=>`<button class="${t==tab?'on':''}" data-tab="${t}">${t}</button>`).join('');
+let h='';
+if(tab=='Menu'){
+h=`<div class="grid">${d.produk.map(p=>{const s=p.stok-(cart[p.id]||0);return `<div class="box"><b>${esc(p.nama)}</b>${rp(p.harga)}<small>${p.stok?'Stok: '+p.stok:'Habis'}</small><button class="p" data-add="${p.id}" ${s<1?'disabled':''}>Tambah</button></div>`}).join('')}</div>
+<h2>Keranjang</h2><div class="box">${Object.entries(cart).map(([i,q])=>`<div class="row"><span>${esc(item(i).nama)}</span><span><button data-min="${i}" aria-label="Kurangi">−</button> ${q} <button data-add="${i}" aria-label="Tambah" ${q>=item(i).stok?'disabled':''}>+</button> ${rp(q*item(i).harga)}</span></div>`).join('')||'Keranjang kosong. Tekan Tambah pada barang.'}
+<div class="row"><b>Total</b><b>${rp(total())}</b></div>
+<div class="row"><label>Metode bayar <select id="metode">${['Tunai','Transfer bank','QRIS'].map(m=>`<option ${m==metode?'selected':''}>${m}</option>`).join('')}</select></label>
+${metode=='Tunai'?`<input id="bayar" type="number" min="0" placeholder="Uang diterima" value="${bayar}">`:'<small>Simulasi: pastikan uang sudah masuk sebelum menekan Bayar.</small>'}</div>
+<p role="alert">${pesan}</p><button class="p" data-pay ${total()?'':'disabled'}>Bayar</button></div>`;
+if(last)h+=nota(last);
+}else if(tab=='Stok'){
+h=d.produk.map(p=>`<div class="box row st"><b>${esc(p.nama)}</b><span><label>Harga <input type="number" min="0" data-h="${p.id}" value="${p.harga}"></label> <label>Stok <input type="number" min="0" data-s="${p.id}" value="${p.stok}"></label></span></div>`).join('')+`<h2>Barang baru</h2><div class="row"><input id="n" placeholder="Nama barang"><input id="hg" type="number" placeholder="Harga"><input id="sk" type="number" placeholder="Stok"><button class="p" data-new>Simpan barang</button></div><p role="alert">${pesan}</p>`;
+}else h=d.nota.length?d.nota.slice().reverse().map(nota).join('<br>'):'<p>Belum ada transaksi.</p>';
+$('#view').innerHTML=h;
+}
+const nota=n=>`<div class="box" ${n==last?'id="nota"':''} style="margin-top:12px;max-width:380px"><b>Nota ${n.no}</b><small>${n.waktu}</small>${n.isi.map(x=>`<div class="row"><span>${esc(x[0])} × ${x[1]}</span><span>${rp(x[1]*x[2])}</span></div>`).join('')}<hr><div class="row"><b>Total</b><b>${rp(n.total)}</b></div><div class="row"><span>${n.metode}</span><span>${rp(n.bayar)}</span></div><div class="row"><span>Kembalian</span><span>${rp(n.bayar-n.total)}</span></div></div>`;
+document.addEventListener('click',e=>{
+const b=e.target.closest('button');if(!b)return;const x=b.dataset;pesan='';
+if(x.tab){tab=x.tab;last=null}
+else if(x.add){if((cart[x.add]||0)<item(x.add).stok)cart[x.add]=(cart[x.add]||0)+1;last=null}
+else if(x.min){if(!--cart[x.min])delete cart[x.min]}
+else if('pay'in x){const t=total(),u=metode=='Tunai'?+bayar:t;
+if(u<t)pesan='Uang kurang '+rp(t-u)+'.';
+else{last={no:'#'+String(d.nota.length+1).padStart(4,'0'),waktu:new Date().toLocaleString('id-ID'),isi:Object.entries(cart).map(([i,q])=>[item(i).nama,q,item(i).harga]),total:t,bayar:u,metode};
+for(const i in cart)item(i).stok-=cart[i];d.nota.push(last);cart={};bayar='';save()}}
+else if('new'in x){const n=$('#n').value.trim(),h=+$('#hg').value,s=Math.floor(+$('#sk').value);
+if(!n||h<=0||s<0){$('[role=alert]').textContent='Isi nama, harga di atas 0, dan stok.';return}
+d.produk.push({id:Date.now(),nama:n,harga:h,stok:s});save()}
+render()});
+document.addEventListener('input',e=>{if(e.target.id=='bayar')bayar=e.target.value});
+document.addEventListener('change',e=>{const t=e.target,x=t.dataset;
+if(t.id=='metode'){metode=t.value;render()}
+else if(x.h||x.s){const p=item(x.h||x.s);p[x.h?'harga':'stok']=Math.max(0,Math.floor(+t.value||0));if(cart[p.id]>p.stok){cart[p.id]=p.stok;if(!p.stok)delete cart[p.id]}save()}});
+render();
+</script></body></html>
